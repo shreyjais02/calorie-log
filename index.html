@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f1e9d8">
+<title>The Calorie Log</title>
+<script>
+  /* apply saved theme before first paint to avoid a flash */
+  (function () {
+    var t = localStorage.getItem('cl_theme') || 'auto';
+    var dark = t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="titles">
+      <h1>The Calorie Log</h1>
+      <div class="sub" id="date"></div>
+    </div>
+    <div class="tools">
+      <button type="button" class="ghost" id="syncChip" title="Sync status"></button>
+      <button type="button" class="ghost" id="btnPlan">Plan</button>
+      <button type="button" class="ghost" id="btnSettings">Settings</button>
+    </div>
+  </header>
+
+  <div class="layout" id="layout" data-tab="log">
+
+    <!-- ============ TODAY TAB ============ -->
+    <main id="colLog">
+
+      <section class="card budget" id="budgetCard">
+        <div class="daynav">
+          <button type="button" class="ghost" id="dPrev" aria-label="Previous day">&lsaquo;</button>
+          <div class="dlabel" id="dLabel"></div>
+          <button type="button" class="ghost" id="dNext" aria-label="Next day">&rsaquo;</button>
+        </div>
+        <div class="bighead"><span class="big" id="bKcal">0</span><span class="of" id="bOf"></span></div>
+        <div class="bar" id="bBar"><i id="bFill"></i></div>
+        <div class="left" id="bLeft"></div>
+        <div class="macros">
+          <div class="mac"><span class="ml">Protein</span><div class="mbar"><i id="mbP"></i></div><span class="mt" id="mtP"></span></div>
+          <div class="mac"><span class="ml">Carbs</span><div class="mbar"><i id="mbC"></i></div><span class="mt" id="mtC"></span></div>
+          <div class="mac"><span class="ml">Fat</span><div class="mbar"><i id="mbF"></i></div><span class="mt" id="mtF"></span></div>
+        </div>
+      </section>
+
+      <form class="compose" id="addForm" autocomplete="off">
+        <div class="logto" id="logTo"></div>
+        <div class="photoRow" id="photoRow" hidden>
+          <img id="photoPrev" alt="Meal photo preview">
+          <button type="button" class="x" id="photoClear" title="Remove photo">&times;</button>
+        </div>
+        <textarea id="desc" maxlength="400" placeholder="Describe what you ate (e.g. 2 rotis, dal, small bowl of rice) or add a photo."></textarea>
+        <div class="row wrap">
+          <button type="button" class="ghost" id="btnCamera" hidden>Camera</button>
+          <button type="button" class="ghost" id="btnGallery">Add photo</button>
+          <select id="cType" aria-label="Meal type"></select>
+        </div>
+        <div class="row wrap actions">
+          <button type="submit" id="btnEstimate">Estimate calories</button>
+          <button type="button" class="ghost" id="btnManual">Add manually</button>
+        </div>
+        <div class="err" id="estErr" role="alert" hidden></div>
+        <input type="file" id="fileCamera" accept="image/*" capture="environment" hidden>
+        <input type="file" id="fileGallery" accept="image/*" hidden>
+      </form>
+
+      <section class="sec" id="quickSec" hidden>
+        <h2>Quick add</h2>
+        <div class="chips" id="quick"></div>
+      </section>
+
+      <section class="sec">
+        <h2>Water</h2>
+        <div class="water">
+          <div class="wcells" id="wCells"></div>
+          <div class="wctl">
+            <button type="button" class="ghost" id="wMinus" aria-label="One glass less">&minus;</button>
+            <span id="wLabel"></span>
+            <button type="button" class="ghost" id="wPlus" aria-label="One glass more">+</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="filters" id="filters"></div>
+      <div class="timeline" id="tl"></div>
+      <button type="button" class="ghost more" id="moreDays" hidden>Show older days</button>
+    </main>
+
+    <!-- ============ PROGRESS TAB ============ -->
+    <aside id="colProg">
+      <section class="sec">
+        <h2>Your Plan</h2>
+        <div id="planCard"></div>
+      </section>
+
+      <section class="sec">
+        <h2>Weight</h2>
+        <form class="mini-form" id="wForm" autocomplete="off">
+          <div class="row">
+            <input type="date" id="wDay" required aria-label="Date">
+            <input type="number" id="wVal" inputmode="decimal" step="0.1" min="0" placeholder="Weight" required aria-label="Weight">
+            <button type="submit">Log</button>
+          </div>
+        </form>
+        <div id="wBody"></div>
+      </section>
+
+      <section class="sec">
+        <h2>Consistency</h2>
+        <div id="heat"></div>
+        <div class="legend">
+          <span><i class="cell ok"></i> on target</span>
+          <span><i class="cell low"></i> under 60%</span>
+          <span><i class="cell over"></i> over</span>
+        </div>
+        <div class="streak" id="streak"></div>
+      </section>
+
+      <p class="fine">Calorie targets are general estimates, not medical advice. Check with a doctor or dietitian before major diet changes.</p>
+    </aside>
+  </div>
+</div>
+
+<nav class="tabs" aria-label="Sections">
+  <button type="button" data-tab="log" class="on">Today</button>
+  <button type="button" data-tab="prog">Progress</button>
+</nav>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ================= MEAL (review / edit) ================= -->
+<dialog id="mealDlg">
+  <form class="dbody" id="mealForm" autocomplete="off">
+    <h2 id="mTitle">Review &amp; save</h2>
+    <div class="mtop">
+      <img id="mThumb" alt="" hidden>
+      <div class="grow">
+        <label class="lbl" for="m_name">Food</label>
+        <input type="text" id="m_name" maxlength="80" placeholder="What is it?" required>
+      </div>
+    </div>
+    <div class="hint" id="mInfo"></div>
+
+    <div class="field">
+      <label class="lbl">Portion <span id="qLbl" class="qv"></span></label>
+      <div class="chips" id="qChips"></div>
+      <input type="range" id="m_qty" min="0.25" max="3" step="0.25" value="1" aria-label="Portion multiplier">
+    </div>
+
+    <div class="grid4">
+      <div class="field"><label class="lbl" for="m_kcal">Calories</label><input type="number" id="m_kcal" inputmode="decimal" min="0" step="any" required></div>
+      <div class="field"><label class="lbl" for="m_p">Protein g</label><input type="number" id="m_p" inputmode="decimal" min="0" step="any"></div>
+      <div class="field"><label class="lbl" for="m_c">Carbs g</label><input type="number" id="m_c" inputmode="decimal" min="0" step="any"></div>
+      <div class="field"><label class="lbl" for="m_f">Fat g</label><input type="number" id="m_f" inputmode="decimal" min="0" step="any"></div>
+    </div>
+
+    <div class="grid3">
+      <div class="field"><label class="lbl" for="m_type">Meal</label><select id="m_type"></select></div>
+      <div class="field"><label class="lbl" for="m_date">Date</label><input type="date" id="m_date" required></div>
+      <div class="field"><label class="lbl" for="m_time">Time</label><input type="time" id="m_time" required></div>
+    </div>
+
+    <div class="field"><label class="lbl" for="m_note">Note</label><input type="text" id="m_note" maxlength="200" placeholder="Optional"></div>
+
+    <div class="row wrap end">
+      <button type="button" class="ghost danger" id="m_del" hidden>Delete</button>
+      <button type="button" class="ghost" id="m_fav">Add to favourites</button>
+      <span class="grow"></span>
+      <button type="button" class="ghost" id="m_cancel">Cancel</button>
+      <button type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ================= PLAN ================= -->
+<dialog id="planDlg">
+  <form class="dbody" id="planForm" autocomplete="off">
+    <h2>Your plan</h2>
+    <p class="hint" id="planIntro">Tell me where you are and where you want to be. I will work out a daily calorie limit.</p>
+    <button type="button" class="ghost" id="planSignIn" hidden>Already use this on another device? Sign in first</button>
+
+    <div class="grid3">
+      <div class="field"><label class="lbl" for="p_units">Units</label>
+        <select id="p_units"><option value="metric">Metric (kg, cm)</option><option value="imperial">Imperial (lb, ft)</option></select></div>
+      <div class="field"><label class="lbl" for="p_sex">Sex</label>
+        <select id="p_sex"><option value="f">Female</option><option value="m">Male</option></select></div>
+      <div class="field"><label class="lbl" for="p_age">Age</label><input type="number" id="p_age" inputmode="numeric" min="14" max="100" step="1" required></div>
+    </div>
+
+    <div class="grid3">
+      <div class="field" id="hMetric"><label class="lbl" for="p_cm">Height (cm)</label><input type="number" id="p_cm" inputmode="decimal" min="100" max="250" step="any"></div>
+      <div class="field" id="hImp" hidden><label class="lbl" for="p_ft">Height (ft / in)</label>
+        <div class="row"><input type="number" id="p_ft" inputmode="numeric" min="3" max="8" step="1" placeholder="ft"><input type="number" id="p_in" inputmode="numeric" min="0" max="11" step="1" placeholder="in"></div></div>
+      <div class="field"><label class="lbl" for="p_w">Current weight (<span class="wu"></span>)</label><input type="number" id="p_w" inputmode="decimal" step="0.1" min="0" required></div>
+      <div class="field"><label class="lbl" for="p_tw">Target weight (<span class="wu"></span>)</label><input type="number" id="p_tw" inputmode="decimal" step="0.1" min="0" required></div>
+    </div>
+
+    <div class="grid2">
+      <div class="field"><label class="lbl" for="p_weeks">Time to reach it (weeks)</label><input type="number" id="p_weeks" inputmode="numeric" min="1" max="260" step="1" required></div>
+      <div class="field"><label class="lbl" for="p_act">Activity level</label>
+        <select id="p_act">
+          <option value="sedentary">Sedentary (desk job, little exercise)</option>
+          <option value="light">Light (exercise 1-3 days/week)</option>
+          <option value="moderate">Moderate (3-5 days/week)</option>
+          <option value="active">Active (6-7 days/week)</option>
+          <option value="very">Very active (hard training / physical job)</option>
+        </select></div>
+    </div>
+
+    <div class="preview" id="p_prev"></div>
+    <div class="err" id="p_err" role="alert" hidden></div>
+
+    <div class="row wrap end">
+      <span class="grow"></span>
+      <button type="button" class="ghost" id="p_cancel">Close</button>
+      <button type="submit" id="p_save">Save plan</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ================= SETTINGS ================= -->
+<dialog id="setDlg">
+  <div class="dbody">
+    <h2>Settings</h2>
+
+    <h3>Sync across devices</h3>
+    <div id="acctOff" class="hint" hidden>Sync is not set up, so your data lives only in this browser. See the README to enable it (free Supabase account).</div>
+    <form id="authForm" hidden autocomplete="on">
+      <div class="grid2">
+        <div class="field"><label class="lbl" for="a_email">Email</label><input type="email" id="a_email" autocomplete="email" required></div>
+        <div class="field"><label class="lbl" for="a_pw">Password (6+ characters)</label><input type="password" id="a_pw" autocomplete="current-password" minlength="6" required></div>
+      </div>
+      <div class="row wrap">
+        <button type="submit" id="a_in">Sign in</button>
+        <button type="button" class="ghost" id="a_up">Create account</button>
+      </div>
+    </form>
+    <div id="acctOn" hidden>
+      <div class="hint">Signed in as <b id="a_who"></b>. <span id="a_status"></span></div>
+      <div class="row wrap">
+        <button type="button" class="ghost" id="a_sync">Sync now</button>
+        <button type="button" class="ghost danger" id="a_out">Sign out</button>
+      </div>
+    </div>
+    <div class="msg" id="a_msg" role="status"></div>
+
+    <h3>Gemini API key</h3>
+    <p class="hint">Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. It is saved only in this browser and sent only to Google when you estimate a meal.</p>
+    <div class="field"><input type="password" id="s_key" placeholder="Paste your key" autocomplete="off" spellcheck="false" aria-label="Gemini API key"></div>
+    <label class="check"><input type="checkbox" id="s_keysync"> Also store the key in my private cloud account so my other devices don&rsquo;t ask again</label>
+    <div class="row wrap">
+      <button type="button" id="s_keysave">Save &amp; test</button>
+      <button type="button" class="ghost" id="s_keyclear">Remove key</button>
+    </div>
+    <div class="msg" id="s_keymsg" role="status"></div>
+
+    <h3>Preferences</h3>
+    <div class="grid3">
+      <div class="field"><label class="lbl" for="s_theme">Theme</label>
+        <select id="s_theme"><option value="auto">Match device</option><option value="light">Light paper</option><option value="dark">Night paper</option></select></div>
+      <div class="field"><label class="lbl" for="s_water">Water goal (glasses)</label><input type="number" id="s_water" min="1" max="30" step="1" inputmode="numeric"></div>
+      <div class="field"><label class="lbl" for="s_thumbs">Photo thumbnails</label>
+        <select id="s_thumbs"><option value="1">Keep a tiny thumbnail</option><option value="0">Never keep photos</option></select></div>
+    </div>
+    <p class="hint">Privacy: a photo is sent to Google Gemini once to be analysed and is never stored in full. If thumbnails are on, only a ~96 px copy is kept with the entry.</p>
+
+    <h3>Your data</h3>
+    <div class="row wrap">
+      <button type="button" class="ghost" id="d_json">Export backup (JSON)</button>
+      <button type="button" class="ghost" id="d_csv">Export meals (CSV)</button>
+      <button type="button" class="ghost" id="d_import">Import backup</button>
+      <input type="file" id="d_file" accept="application/json,.json" hidden>
+    </div>
+    <div class="msg" id="d_msg" role="status"></div>
+
+    <div class="row wrap end">
+      <span class="grow"></span>
+      <button type="button" id="s_close">Done</button>
+    </div>
+  </div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
